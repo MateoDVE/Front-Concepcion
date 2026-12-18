@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DialogFocusDirective } from '../../../core/directives/dialog-focus.directive';
 import { Observable, finalize, of, switchMap, tap } from 'rxjs';
@@ -11,7 +12,7 @@ import { DecimalInputDirective } from '../../../core/directives/decimal-input.di
 
 @Component({
   selector: 'app-admin-inventario',
-  imports: [DialogFocusDirective, CommonModule, FormsModule, FeedbackModalComponent, DecimalInputDirective],
+  imports: [RouterLink, DialogFocusDirective, CommonModule, FormsModule, FeedbackModalComponent, DecimalInputDirective],
   templateUrl: './admin-inventario.component.html',
   styleUrl: './admin-inventario.component.scss',
   standalone: true

@@ -1,9 +1,57 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AdminReporteComponent } from './admin-reporte.component';
 import { StateService } from '../../../core/services/state.service';
 import { ExcelExportService } from '../../../core/services/excel-export.service';
 import { Order } from '../../../core/models/types';
+import { AuthService } from '../../../core/services/auth.service';
+
+describe('Reportes de administración', () => {
+  it('abre Producción desde las pestañas y consulta las entregas incluso sin cierre', () => {
+    const productionClose = jasmine.createSpy().and.returnValue(of([{
+      id: 'hielo', nombre: 'Hielo', producido: 0, vendido: 12, perdidas: 0, version: 0,
+      stockInicial: 20, stockFinal: 8, ajuste: 0, conteoFisico: null, diferencia: null
+    }, {
+      id: 'agua', nombre: 'Agua', producido: 0, vendido: 0, perdidas: 0, version: 1,
+      stockInicial: 7, stockFinal: 7, ajuste: 0, conteoFisico: 0, diferencia: -7
+    }]));
+    const state = {
+      clients$: of([]), products$: of([]), orders$: of([]), isTodayClosed$: of(false),
+      productionClose, getProductionReport: jasmine.createSpy().and.returnValue(of([]))
+    };
+    TestBed.configureTestingModule({
+      imports: [AdminReporteComponent],
+      providers: [
+        { provide: StateService, useValue: state },
+        { provide: AuthService, useValue: { isLoggedIn: true, userRole: 'admin' } },
+        provideRouter([]),
+        ExcelExportService
+      ]
+    });
+    const fixture = TestBed.createComponent(AdminReporteComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('.tab-button'));
+    expect(productionClose).not.toHaveBeenCalled();
+    tabs.find(tab => tab.textContent?.includes('Producción'))!.click();
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('#production-day')!;
+    input.value = '2025-12-04';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(productionClose).toHaveBeenCalledWith('2025-12-04');
+    expect(state.getProductionReport).toHaveBeenCalledWith('2025-12-04');
+    const summary = root.querySelector('.summary-item')!;
+    expect(summary.textContent).toContain('Hielo');
+    expect(summary.textContent).toContain('Cierre pendiente');
+    const values = (row: Element) => Array.from(row.querySelectorAll('td'), cell => cell.textContent?.trim());
+    expect(values(summary)).toEqual(['20', '0', '12', '0', '8', '—', '—']);
+    expect(values(root.querySelectorAll('.summary-item')[1])).toEqual(['7', '0', '0', '0', '7', '0', '-7']);
+    expect(root.querySelector('.balance-header a')?.getAttribute('href')).toBe('/admin/cierre-produccion?fecha=2025-12-04');
+  });
+});
 
 describe('AdminReporteComponent: fechas de jornada', () => {
   let component: AdminReporteComponent;

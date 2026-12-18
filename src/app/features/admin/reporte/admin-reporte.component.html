@@ -2,25 +2,35 @@
   <!-- Page Header -->
   <div class="page-header mb-6">
     <h2 class="text-headline-lg sm:text-headline-xl text-primary font-bold">Cierre y Reportes</h2>
-    <p class="text-muted text-body-sm sm:text-body-md">Visualiza y audita balances de ventas, efectividad e incidencias operativas.</p>
+    <p class="text-muted text-body-sm sm:text-body-md">Consulta ventas, producción, pérdidas e incidencias de la jornada.</p>
   </div>
 
   <!-- Navigation Tabs -->
   <div class="tabs-container mb-6 border-b border-outline">
     <button class="tab-button font-semibold border-b-2"
             [class.active]="activeTab === 'today'"
+            [attr.aria-pressed]="activeTab === 'today'"
             (click)="selectTab('today')">
       <span class="material-symbols-outlined">today</span>
       <span>Jornada de Hoy</span>
     </button>
     <button class="tab-button font-semibold border-b-2"
+            [class.active]="activeTab === 'production'"
+            [attr.aria-pressed]="activeTab === 'production'"
+            (click)="selectTab('production')">
+      <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+      <span>Producción</span>
+    </button>
+    <button class="tab-button font-semibold border-b-2"
             [class.active]="activeTab === 'history'"
+            [attr.aria-pressed]="activeTab === 'history'"
             (click)="selectTab('history')">
       <span class="material-symbols-outlined">history</span>
       <span>Historial por Día</span>
     </button>
     <button class="tab-button font-semibold border-b-2"
             [class.active]="activeTab === 'monthly'"
+            [attr.aria-pressed]="activeTab === 'monthly'"
             (click)="selectTab('monthly')">
       <span class="material-symbols-outlined">monitoring</span>
       <span>Reporte Mensual</span>
@@ -28,6 +38,7 @@
   </div>
 
   <div class="report-content-area">
+    <app-almacen-reporte *ngIf="activeTab === 'production'"></app-almacen-reporte>
     <!-- ==================== TAB 1: JORNADA DE HOY ==================== -->
     <div *ngIf="activeTab === 'today'" class="report-container space-y-6 animate-fade-in">
       <!-- Financial & Efficiency Highlight Card -->
