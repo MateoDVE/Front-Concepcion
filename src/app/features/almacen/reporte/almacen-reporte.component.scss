@@ -28,7 +28,7 @@
 
 .kpis-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: $space-4;
 
   @media (min-width: 640px) {
@@ -93,12 +93,8 @@
 
 .report-content-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: $space-6;
-
-  @media (min-width: 768px) {
-    grid-template-columns: 1fr 2fr;
-  }
 }
 
 .card {
@@ -114,30 +110,77 @@
   }
 }
 
-.summary-list {
-  display: flex;
-  flex-direction: column;
-  gap: $space-3;
+.balances {
+  container-type: inline-size;
+  min-width: 0;
 }
 
-.summary-item {
-  @include flex(row, space-between, center, $space-4);
-  padding: $space-3 $space-4;
-  border-radius: $radius-default;
-  background: $color-surface-container-low;
-  border: 1px solid rgba($color-outline-variant, 0.15);
+.balance-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  margin-bottom: $space-4;
+}
 
-  .summary-info {
-    @include flex-column(center, flex-start, 2px);
+.balance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: $text-body-sm;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  th, td {
+    padding: $space-3 $space-2;
+    border-bottom: 1px solid rgba($color-outline-variant, 0.35);
   }
 
-  .summary-badge {
-    padding: $space-1 $space-3;
-    border-radius: $radius-full;
+  thead { background: $color-surface-container-low; }
+  th:first-child { text-align: left; }
+  tbody th { max-width: 16rem; overflow-wrap: anywhere; }
+  th span { display: block; font-weight: normal; }
+  .final-stock {
+    background: rgba($color-primary, 0.06);
     font-weight: $weight-bold;
-    font-size: $text-body-sm;
-    background: rgba($color-primary, 0.1);
     color: $color-primary;
+  }
+  .discrepancy { color: $color-error; font-weight: $weight-bold; }
+}
+
+@container (max-width: 850px) {
+  .balance-table, .balance-table tbody { display: block; }
+  .balance-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .balance-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid $color-outline-variant;
+    padding-bottom: $space-3;
+  }
+  .balance-table tbody th {
+    grid-column: 1 / -1;
+    max-width: none;
+    border: 0;
+    color: $color-primary;
+  }
+  .balance-table td {
+    text-align: left;
+    padding: $space-2;
+    overflow-wrap: anywhere;
+    border: 0;
+    &::before {
+      content: attr(data-label);
+      display: block;
+      font-size: $text-label-md;
+      color: $color-on-surface-variant;
+      font-weight: normal;
+    }
   }
 }
 
@@ -192,19 +235,6 @@
   padding: $space-8 $space-6;
   text-align: center;
 
-  .empty-icon {
-    font-size: 56px;
-    color: $color-outline-variant;
-    background: rgba($color-outline-variant, 0.1);
-    width: 96px;
-    height: 96px;
-    border-radius: $radius-full;
-    @include flex-center();
-  }
-}
-
-.bg-primary-light {
-  background: rgba($color-primary, 0.08);
 }
 .text-green {
   color: $color-secondary;
