@@ -1,12 +1,18 @@
-import { Component, inject, OnInit, PLATFORM_ID } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, PLATFORM_ID } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { StateService } from '../../../core/services/state.service';
 import { AuthService } from '../../../core/services/auth.service';
-import { Observable } from 'rxjs';
+import { forkJoin } from 'rxjs';
+import { ProductionClose } from '../../../core/models/types';
 
 interface ProductionLog {
   id: string;
+  cierre?: boolean;
+  perdidas?: number;
+  motivo?: string;
   producto_id: string;
   cantidad: number;
   usuario_id: string;
@@ -20,15 +26,9 @@ interface ProductionLog {
   };
 }
 
-interface ProductSummary {
-  name: string;
-  unit: string;
-  total: number;
-}
-
 @Component({
   selector: 'app-almacen-reporte',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './almacen-reporte.component.html',
   styleUrl: './almacen-reporte.component.scss',
   standalone: true
@@ -38,72 +38,50 @@ export class AlmacenReporteComponent implements OnInit {
   private authService = inject(AuthService);
   private platformId = inject(PLATFORM_ID);
 
-  selectedDate = '';
+  private destroyRef = inject(DestroyRef);
+  readonly today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
+  readonly closingPath = this.authService.userRole === 'admin' ? '/admin/cierre-produccion' : '/almacen/inventario';
+  selectedDate = this.today;
+  showAdjustments = false;
   logs: ProductionLog[] = [];
   isLoading = false;
-
-  // Summarized metrics
-  totalLogsCount = 0;
+  loadFailed = false;
   totalUnitsAdded = 0;
-  productSummaries: ProductSummary[] = [];
+  productSummaries: ProductionClose[] = [];
 
   ngOnInit() {
-    // Default to today's date in local YYYY-MM-DD
-    const today = new Date();
-    const offset = today.getTimezoneOffset();
-    const localToday = new Date(today.getTime() - (offset * 60 * 1000));
-    this.selectedDate = localToday.toISOString().split('T')[0];
-
-    this.loadReport();
-  }
-
-  onDateChange() {
     this.loadReport();
   }
 
   loadReport() {
-    if (!this.selectedDate) return;
-    if (!isPlatformBrowser(this.platformId)) return;
-    if (!this.authService.isLoggedIn) return;
-
+    if (this.isLoading || !isPlatformBrowser(this.platformId) || !this.authService.isLoggedIn) return;
+    this.loadFailed = false;
+    this.logs = [];
+    this.productSummaries = [];
+    if (!this.selectedDate || this.selectedDate > this.today) return;
     this.isLoading = true;
-    this.stateService.getProductionReport(this.selectedDate).subscribe({
-      next: (data: any[]) => {
-        this.logs = data;
-        this.calculateMetrics();
+    forkJoin({
+      logs: this.stateService.getProductionReport(this.selectedDate),
+      products: this.stateService.productionClose(this.selectedDate),
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ logs, products }) => {
+        this.logs = logs;
+        this.productSummaries = products;
+        this.showAdjustments = products.some(row => row.ajuste !== 0);
+        this.totalUnitsAdded = this.productSummaries.reduce((sum, row) => sum + row.producido, 0);
         this.isLoading = false;
       },
-      error: (err) => {
-        console.error('Error loading production report', err);
+      error: () => {
+        this.loadFailed = true;
         this.isLoading = false;
       }
     });
   }
 
-  private calculateMetrics() {
-    this.totalLogsCount = this.logs.length;
-    this.totalUnitsAdded = this.logs.reduce((sum, log) => sum + log.cantidad, 0);
-
-    // Group by product
-    const summariesMap = new Map<string, { total: number; unit: string }>();
-    this.logs.forEach(log => {
-      const prodName = log.producto.nombre;
-      const current = summariesMap.get(prodName) || { total: 0, unit: log.producto.unidad };
-      current.total += log.cantidad;
-      summariesMap.set(prodName, current);
-    });
-
-    this.productSummaries = Array.from(summariesMap.entries()).map(([name, val]) => ({
-      name,
-      unit: val.unit,
-      total: val.total
-    }));
-  }
-
   formatTime(isoString: string): string {
     try {
       const date = new Date(isoString);
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' });
     } catch {
       return '';
     }

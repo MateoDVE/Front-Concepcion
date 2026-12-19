@@ -66,3 +66,21 @@ export interface KPIs {
   delivered: number;
   totalRevenue: number;
 }
+
+export interface ProductionClose {
+  id: string;
+  nombre: string;
+  unidad: string;
+  stock: number;
+  stockInicial: number;
+  stockFinal: number;
+  ajuste: number;
+  conteoFisico: number | null;
+  diferencia: number | null;
+  vendido: number;
+  ingresosPrevios: number;
+  producido: number;
+  perdidas: number;
+  motivo: string;
+  version: number;
+}

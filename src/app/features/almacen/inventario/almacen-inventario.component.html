@@ -1,81 +1,42 @@
-<div *ngIf="saving" class="save-progress" role="status">Guardando cambios…</div>
-<div class="container animate-fade-in pb-12" [attr.inert]="saving ? '' : null" [attr.aria-busy]="saving">
-  <!-- Page Header -->
-  <div class="page-header mb-6">
-    <h2 class="text-headline-xl text-primary">Ingreso de Producción y Stock</h2>
-    <p class="text-muted text-body-md">Selecciona un producto para registrar la producción diaria y sumarlo al inventario.</p>
-  </div>
-
-  <!-- Products Catalog Grid -->
+<main class="container pb-12">
+  <h2 class="text-headline-xl text-primary">Cierre diario de producción</h2>
+  <p class="text-muted mb-4">Las ventas se calculan con los pedidos entregados. Registra el total producido y las pérdidas de cada producto.</p>
+  <label>Fecha del cierre <input class="form-input" type="date" [(ngModel)]="day" [max]="today"
+      [disabled]="busy || !!draft" (change)="load()"></label>
+  <button class="btn btn--outline" [disabled]="busy || !!draft" (click)="load()">Actualizar</button>
+  <p role="status" class="my-4">{{ busy ? 'Procesando…' : message }}</p>
+  <p *ngIf="!busy && day && !message && !rows.length">No hay productos para cerrar.</p>
   <section class="products-grid">
-    <p *ngIf="products.length === 0" class="text-muted" role="status">No hay productos disponibles para registrar producción. Solicita al administrador que revise el catálogo.</p>
-    <!-- Product Card Item -->
-    <div *ngFor="let product of products" (click)="openEditModal(product)" class="product-card animate-slide-up">
-      <div class="product-card-header">
-        <span class="material-symbols-outlined product-icon">water_drop</span>
-        <h3 class="name font-bold text-body-md text-primary">{{ product.name }}</h3>
-      </div>
-      <div class="product-card-body space-y-2">
-        <div class="flex justify-between items-center text-body-sm">
-          <span class="text-muted">Stock actual:</span>
-          <span class="font-bold text-headline-sm" [ngClass]="{'stock-warning': product.stock < 50, 'text-primary': product.stock >= 50}">
-            {{ product.stock }} {{ product.unit }}s
-          </span>
-        </div>
-      </div>
-      <div class="product-card-footer border-t pt-3 flex justify-between items-center">
-        <button class="action-link text-body-sm font-semibold flex items-center gap-1 text-primary">
-          <span class="material-symbols-outlined text-sm">add_circle</span> Agregar Stock
-        </button>
-        <span class="material-symbols-outlined chevron text-primary">chevron_right</span>
-      </div>
-    </div>
+    <article class="product-card" *ngFor="let row of rows">
+      <h3 class="text-title-lg text-primary">{{ row.nombre }}</h3>
+      <p>{{ row.version ? 'Cierre registrado' : 'Pendiente de cierre' }}</p>
+      <p>Vendidas {{ row.vendido }} · Producidas {{ row.producido }} · Pérdidas {{ row.perdidas }}</p>
+      <p *ngIf="row.perdidas">{{ row.motivo }}</p>
+      <p>Inicial {{ row.stockInicial }} · Final {{ row.stockFinal }}</p>
+      <p *ngIf="row.conteoFisico != null">Conteo físico {{ row.conteoFisico }} · Diferencia {{ row.diferencia }}</p>
+      <p><strong>Saldo actual: {{ row.stock }}</strong> {{ row.unidad }}
+        <span *ngIf="row.stock < 0" class="stock-warning"> · Pendiente de conciliar</span></p>
+      <ng-container *ngIf="draft as form">
+        <form *ngIf="form.id === row.id" (ngSubmit)="save(form)" class="space-y-3">
+          <label>Total producido <input class="form-input w-full" type="number" name="producido" [(ngModel)]="form.producido" required min="0" step="1"></label>
+          <label>Unidades perdidas <input class="form-input w-full" type="number" name="perdidas" [(ngModel)]="form.perdidas" required min="0" step="1"></label>
+          <label *ngIf="form.perdidas > 0">Motivo de la pérdida <input class="form-input w-full" name="motivo" [(ngModel)]="form.motivo" maxlength="500" required placeholder="Ej. bolsas derretidas"></label>
+          <label>Conteo físico al cierre (opcional)
+            <input type="number" name="conteoFisico" inputmode="numeric" class="form-input w-full"
+                   [(ngModel)]="form.conteoFisico" min="0" step="1" placeholder="Sin contar">
+          </label>
+          @let final = row.stockFinal + form.producido - row.producido - form.perdidas + row.perdidas;
+          <p>Stock final del día: <strong>{{ final }}</strong></p>
+          @if (form.conteoFisico != null) {
+            <p [class.stock-warning]="form.conteoFisico !== final">Diferencia: {{ form.conteoFisico - final }}</p>
+            <p class="text-caption text-muted">El conteo sirve para comparar. El saldo se ajusta desde Inventario.</p>
+          }
+          <p *ngIf="day !== today">Saldo actual tras guardar: {{ row.stock + final - row.stockFinal }}</p>
+          <button class="btn btn--primary" [disabled]="busy">Guardar cierre</button>
+          <button class="btn btn--outline" type="button" [disabled]="busy" (click)="draft = undefined">Cancelar</button>
+        </form>
+      </ng-container>
+      <button *ngIf="!draft" class="btn btn--outline" (click)="edit(row)">{{ row.version ? 'Corregir cierre' : 'Registrar cierre' }}</button>
+    </article>
   </section>
-
-  <!-- Add Stock Modal -->
-  <div class="modal-backdrop-wrap animate-fade-in" *ngIf="showEditModal && selectedProduct">
-    <div class="modal-backdrop-overlay" (click)="closeEditModal()"></div>
-    
-    <div appDialogFocus (dialogEscape)="closeEditModal()" aria-label="Ventana de detalle" class="modal-card animate-slide-up">
-      <div class="modal-header mb-4">
-        <h3 class="text-headline-md font-bold text-primary">Registrar Producción</h3>
-        <button class="modal-close-btn" (click)="closeEditModal()">
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-
-      <div class="modal-body space-y-4">
-        <div class="flex items-center gap-3 mb-4">
-          <span class="material-symbols-outlined text-[32px] text-primary">water_drop</span>
-          <div>
-            <h4 class="font-bold text-body-lg text-primary">{{ selectedProduct.name }}</h4>
-            <p class="text-caption text-muted">Stock actual en almacén: {{ selectedProduct.stock }} {{ selectedProduct.unit }}s</p>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="text-caption text-muted uppercase font-bold">Cantidad Producida a Agregar *</label>
-          <input type="number" [(ngModel)]="editProdAddStock" inputmode="numeric" pattern="[0-9]*" class="form-input w-full font-semibold text-body-lg" min="1" placeholder="Ej. 50" autofocus />
-          <span class="text-caption text-muted mt-1 block">
-            Introduce la cantidad total de {{ selectedProduct.unit }}s que se produjeron y se ingresarán al almacén hoy.
-          </span>
-        </div>
-      </div>
-
-      <div class="modal-footer mt-6 flex gap-4">
-        <button class="btn btn--outline flex-1" (click)="closeEditModal()">Cancelar</button>
-        <button class="btn btn--primary flex-[1.5]" (click)="saveEditProduct()">
-          <span class="material-symbols-outlined">add_task</span> Guardar Producción
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <app-feedback-modal
-    [open]="showFeedbackModal"
-    [title]="feedbackTitle"
-    [message]="feedbackMessage"
-    [tone]="feedbackTone"
-    (closed)="closeFeedbackModal()">
-  </app-feedback-modal>
-</div>
+</main>

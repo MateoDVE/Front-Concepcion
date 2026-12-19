@@ -1,97 +1,70 @@
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DialogFocusDirective } from '../../../core/directives/dialog-focus.directive';
-import { Observable, finalize } from 'rxjs';
-import { Component, DestroyRef, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, OnInit, PLATFORM_ID } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { StateService } from '../../../core/services/state.service';
-import { Product } from '../../../core/models/types';
-import { FeedbackModalComponent } from '../../../core/components/feedback-modal/feedback-modal.component';
+import { ProductionClose } from '../../../core/models/types';
 
 @Component({
   selector: 'app-almacen-inventario',
-  imports: [DialogFocusDirective, CommonModule, FormsModule, FeedbackModalComponent],
+  standalone: true,
+  imports: [CommonModule, FormsModule],
   templateUrl: './almacen-inventario.component.html',
   styleUrl: './almacen-inventario.component.scss',
-  standalone: true
 })
 export class AlmacenInventarioComponent implements OnInit {
-  private destroyRef = inject(DestroyRef);
-  private stateService = inject(StateService);
-  saving = false;
-  private save(request: Observable<unknown>, onSuccess: () => void) {
-    if (this.saving) return;
-    this.saving = true;
-    request.pipe(finalize(() => this.saving = false)).subscribe({
-      next: () => { this.saving = false; onSuccess(); },
-      error: () => this.openFeedbackModal('No se pudo guardar',
-        'El servidor no confirmó la operación. Conservamos tus datos; revisa la conexión y los registros antes de reintentar.', 'error')
+  private state = inject(StateService);
+  private platform = inject(PLATFORM_ID);
+  private route = inject(ActivatedRoute);
+  today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
+  day = this.today;
+  rows: ProductionClose[] = [];
+  draft?: ProductionClose;
+  busy = false;
+  message = '';
+
+  ngOnInit() {
+    const date = this.route.snapshot.queryParamMap.get('fecha');
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= this.today) this.day = date;
+    if (isPlatformBrowser(this.platform)) this.load();
+  }
+
+  load(message = '') {
+    this.rows = [];
+    this.draft = undefined;
+    this.message = message;
+    if (!this.day) return;
+    this.busy = true;
+    this.state.productionClose(this.day).subscribe({
+      next: rows => { this.rows = rows; this.busy = false; },
+      error: () => { this.message = 'No se pudo consultar el cierre. Vuelve a actualizar.'; this.busy = false; },
     });
   }
 
-  products: Product[] = [];
-  selectedProduct: Product | null = null;
-
-  // Modals state
-  showEditModal = false;
-
-  // Edit Product Form (Add Stock Only)
-  editProdAddStock = 0;
-
-  // Feedback Modal State
-  showFeedbackModal = false;
-  feedbackTitle = '';
-  feedbackMessage = '';
-  feedbackTone: 'info' | 'success' | 'warning' | 'error' = 'info';
-  private feedbackAfterClose: (() => void) | null = null;
-
-  ngOnInit() {
-    this.stateService.products$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(p => this.products = p);
+  edit(row: ProductionClose) {
+    this.draft = { ...row };
+    this.message = '';
   }
 
-  formatCurrency(value: number): string {
-    return `Bs. ${value.toFixed(2)}`;
-  }
-
-  openFeedbackModal(title: string, message: string, tone: 'info' | 'success' | 'warning' | 'error' = 'info', afterClose?: () => void) {
-    this.feedbackTitle = title;
-    this.feedbackMessage = message;
-    this.feedbackTone = tone;
-    this.feedbackAfterClose = afterClose || null;
-    this.showFeedbackModal = true;
-  }
-
-  closeFeedbackModal() {
-    this.showFeedbackModal = false;
-    const afterClose = this.feedbackAfterClose;
-    this.feedbackAfterClose = null;
-    afterClose?.();
-  }
-
-  openEditModal(product: Product) {
-    this.selectedProduct = product;
-    this.editProdAddStock = 0; // Initial quantity to add
-    this.showEditModal = true;
-  }
-
-  closeEditModal() {
-    this.showEditModal = false;
-    this.selectedProduct = null;
-  }
-
-  saveEditProduct() {
-    if (!this.selectedProduct) return;
-
-    if (this.editProdAddStock <= 0 || !Number.isInteger(this.editProdAddStock)) {
-      this.openFeedbackModal('Cantidad inválida', 'Por favor introduce una cantidad entera mayor a 0 para agregar.', 'warning');
+  save(row: ProductionClose) {
+    if (this.busy) return;
+    if (row.conteoFisico != null && (!Number.isInteger(row.conteoFisico) || row.conteoFisico < 0)) {
+      this.message = 'El conteo físico debe ser un número entero de cero en adelante.';
       return;
     }
-
-    // Apply stock adjustment
-    this.save(this.stateService.updateProductStock(this.selectedProduct.id, this.editProdAddStock), () => {
-
-    this.closeEditModal();
-    this.openFeedbackModal('Stock Incrementado', 'Se ha registrado la producción e incrementado el inventario.', 'success');
+    if (![row.producido, row.perdidas].every(n => Number.isInteger(n) && n >= 0) ||
+        (row.perdidas > 0 && !row.motivo.trim())) {
+      this.message = 'Revisa las cantidades e indica el motivo si hubo pérdidas.';
+      return;
+    }
+    this.busy = true;
+    this.state.saveProductionClose(this.day, row).subscribe({
+      next: () => this.load('Cierre guardado para ' + row.nombre + '.'),
+      error: err => {
+        this.busy = false;
+        this.message = err.status === 409 ? 'El inventario cambió. Cancela la edición y actualiza para revisar los datos.' :
+          'No se confirmó el cierre. Conservamos las cantidades para que puedas reintentar.';
+      },
     });
   }
 }

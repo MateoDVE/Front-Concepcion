@@ -1,3 +1,4 @@
+import { ProductionClose } from '../models/types';
 import { Injectable, signal, inject, PLATFORM_ID, Inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -620,6 +621,16 @@ export class StateService {
 
   getHistoryReport(): Observable<any[]> {
     return this.http.get<any[]>(`${APP_CONFIG.apiUrl}/closings/report/history`);
+  }
+
+  productionClose(day: string) {
+    return this.http.get<ProductionClose[]>(`${APP_CONFIG.apiUrl}/products/production-close/${day}`);
+  }
+
+  saveProductionClose(day: string, row: ProductionClose) {
+    const { producido, perdidas, motivo, version, ingresosPrevios, conteoFisico } = row;
+    return this.http.put(`${APP_CONFIG.apiUrl}/products/production-close/${day}/${row.id}`,
+      { producido, perdidas, motivo, version, ingresosPrevios, conteoFisico }).pipe(tap(() => this.loadProducts()));
   }
 
   getProductionReport(date: string): Observable<any[]> {

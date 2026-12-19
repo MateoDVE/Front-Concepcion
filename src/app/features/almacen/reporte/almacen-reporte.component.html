@@ -3,23 +3,33 @@
   <div class="page-header mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
     <div>
       <h2 class="text-headline-lg sm:text-headline-xl text-primary font-bold">Reporte de Producción Diaria</h2>
-      <p class="text-muted text-body-sm sm:text-body-md">Detalle de adiciones de stock e ingresos de producción al almacén.</p>
+      <p class="text-muted text-body-sm sm:text-body-md">Saldos reconstruidos con los movimientos registrados. El día en curso es provisional.</p>
     </div>
     <div class="date-selector-wrap">
-      <label class="text-caption text-muted font-semibold uppercase mr-2">Fecha de Reporte:</label>
-      <input type="date" [(ngModel)]="selectedDate" (change)="onDateChange()" class="form-input date-input" />
+      <label for="production-day" class="text-caption text-muted font-semibold uppercase">Fecha</label>
+      <input id="production-day" type="date" [(ngModel)]="selectedDate" [max]="today" [disabled]="isLoading"
+             (change)="loadReport()" class="form-input date-input" />
     </div>
   </div>
 
-  <!-- Summary KPI Cards -->
+  @if (isLoading) {
+    <p role="status">Cargando reporte de producción…</p>
+  } @else if (loadFailed) {
+    <p role="alert">No se pudo consultar el reporte de producción.</p>
+    <button class="btn btn--outline" (click)="loadReport()">Reintentar</button>
+  } @else if (!selectedDate || selectedDate > today) {
+    <p role="status">Elige la fecha de hoy o una fecha anterior.</p>
+  } @else if (!productSummaries.length && !logs.length) {
+    <p role="status" class="card empty-state">No hay productos registrados para esta fecha.</p>
+  } @else {
   <section class="kpis-grid mb-6">
     <div class="kpi-card animate-slide-up bg-gradient-blue">
       <div class="kpi-icon-wrap">
         <span class="material-symbols-outlined">assignment</span>
       </div>
       <div class="kpi-content">
-        <span class="kpi-title text-caption uppercase">Ingresos Registrados</span>
-        <span class="kpi-value text-headline-xl font-bold">{{ totalLogsCount }}</span>
+        <span class="kpi-title text-caption uppercase">Registros</span>
+        <span class="kpi-value text-headline-xl font-bold">{{ logs.length }}</span>
       </div>
     </div>
 
@@ -28,36 +38,62 @@
         <span class="material-symbols-outlined">add_moderator</span>
       </div>
       <div class="kpi-content">
-        <span class="kpi-title text-caption uppercase">Total Unidades Sumadas</span>
-        <span class="kpi-value text-headline-xl font-bold">+{{ totalUnitsAdded }}</span>
+        <span class="kpi-title text-caption uppercase">Total producido</span>
+        <span class="kpi-value text-headline-xl font-bold">{{ totalUnitsAdded }}</span>
       </div>
     </div>
   </section>
 
   <!-- Report Detail Layout -->
-  <div class="report-content-grid" *ngIf="logs.length > 0; else emptyState">
-    <!-- Grouped Summary by Product -->
-    <div class="report-section card">
-      <h3 class="text-title-lg text-primary font-bold mb-4 flex items-center gap-2">
-        <span class="material-symbols-outlined">inventory_2</span> Resumen por Producto
-      </h3>
-      <div class="summary-list space-y-3">
-        <div *ngFor="let summary of productSummaries" class="summary-item">
-          <div class="summary-info">
-            <span class="font-semibold text-body-md text-primary">{{ summary.name }}</span>
-            <span class="text-caption text-muted">{{ summary.total }} {{ summary.unit }}s agregados</span>
-          </div>
-          <div class="summary-badge bg-primary-light text-primary">
-            +{{ summary.total }}
-          </div>
-        </div>
+  <div class="report-content-grid">
+    <section class="report-section card balances">
+      <div class="balance-header">
+        <h3 class="text-title-lg text-primary font-bold">Saldos por producto</h3>
+        <a class="btn btn--outline" [routerLink]="closingPath" [queryParams]="{ fecha: selectedDate }">
+          Registrar cierre y conteo
+        </a>
       </div>
-    </div>
+      <table class="balance-table" aria-label="Saldos y conteo físico por producto">
+        <thead>
+          <tr>
+            <th scope="col">Producto</th>
+            <th scope="col">Inicial</th>
+            <th scope="col">Producido</th>
+            <th scope="col">Vendido</th>
+            <th scope="col">Pérdidas</th>
+            <th scope="col" *ngIf="showAdjustments">Ajustes</th>
+            <th scope="col">Final</th>
+            <th scope="col">Conteo físico</th>
+            <th scope="col">Diferencia</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of productSummaries" class="summary-item">
+            <th scope="row">
+              {{ row.nombre }}
+              <span class="text-caption text-muted">{{ row.version ? 'Cierre registrado' : 'Cierre pendiente' }}</span>
+              <span *ngIf="row.perdidas" class="text-caption">{{ row.motivo }}</span>
+            </th>
+            <td data-label="Inicial">{{ row.stockInicial }}</td>
+            <td data-label="Producido">{{ row.producido }}</td>
+            <td data-label="Vendido">{{ row.vendido }}</td>
+            <td data-label="Pérdidas">{{ row.perdidas }}</td>
+            <td data-label="Ajustes" *ngIf="showAdjustments">{{ row.ajuste }}</td>
+            <td data-label="Final" class="final-stock" [class.discrepancy]="row.stockFinal < 0">{{ row.stockFinal }}</td>
+            <td data-label="Conteo físico">{{ row.conteoFisico ?? '—' }}</td>
+            <td data-label="Diferencia" [class.discrepancy]="row.diferencia != null && row.diferencia !== 0">
+              {{ (row.diferencia ?? 0) > 0 ? '+' : '' }}{{ row.diferencia ?? '—' }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="text-caption text-muted mt-4">Diferencia = conteo físico − stock final. Un valor negativo indica faltante y uno positivo, sobrante. El guion indica que falta el conteo.</p>
+    </section>
 
     <!-- Detailed Logs Table -->
-    <div class="report-section card table-card">
+    <div *ngIf="logs.length" class="report-section card table-card">
       <h3 class="text-title-lg text-primary font-bold mb-4 flex items-center gap-2">
-        <span class="material-symbols-outlined">list_alt</span> Historial de Ingresos
+        <span class="material-symbols-outlined">list_alt</span> Ingresos y cierres
       </h3>
       <div class="table-wrapper">
         <table class="data-table">
@@ -65,15 +101,17 @@
             <tr>
               <th>Hora</th>
               <th>Producto</th>
-              <th>Cantidad</th>
+              <th>Aporte a producción</th>
+              <th>Pérdidas</th>
               <th>Registrado Por</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let log of logs">
               <td class="time-cell font-medium">{{ formatTime(log.created_at) }}</td>
-              <td class="font-bold text-primary">{{ log.producto.nombre }}</td>
-              <td class="amount-cell text-green font-bold">+{{ log.cantidad }} {{ log.producto.unidad }}s</td>
+              <td class="font-bold text-primary">{{ log.producto.nombre }} {{ log.cierre ? '· Cierre' : '' }}</td>
+              <td class="amount-cell text-green font-bold">{{ log.cantidad }} {{ log.producto.unidad }}s</td>
+              <td>{{ log.perdidas || 0 }} {{ log.motivo }}</td>
               <td class="user-cell">{{ log.usuario.nombre }}</td>
             </tr>
           </tbody>
@@ -82,14 +120,5 @@
     </div>
   </div>
 
-  <!-- Empty State -->
-  <ng-template #emptyState>
-    <div class="card empty-state animate-fade-in">
-      <span class="material-symbols-outlined empty-icon">assignment_late</span>
-      <h3 class="text-title-lg font-bold text-primary mb-2">Sin registros de producción</h3>
-      <p class="text-muted text-body-md max-w-md text-center">
-        No se ha registrado ninguna adición de inventario para la fecha {{ selectedDate | date:'dd/MM/yyyy' }}.
-      </p>
-    </div>
-  </ng-template>
+  }
 </div>

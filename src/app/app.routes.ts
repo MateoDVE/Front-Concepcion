@@ -34,6 +34,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/clientes/admin-clientes.component').then(m => m.AdminClientesComponent)
       },
       {
+        path: 'cierre-produccion',
+        loadComponent: () => import('./features/almacen/inventario/almacen-inventario.component').then(m => m.AlmacenInventarioComponent)
+      },
+      {
         path: 'inventario',
         loadComponent: () => import('./features/admin/inventario/admin-inventario.component').then(m => m.AdminInventarioComponent)
       },
