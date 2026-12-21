@@ -30,9 +30,17 @@ export class VendorRutaComponent implements OnInit {
       next: () => { this.expandedOrderIds.delete(id); done?.(); },
       error: (error) => {
         const message = error?.error?.message;
-        this.actionError = error?.status >= 400 && error?.status < 500 && message
-          ? (Array.isArray(message) ? message.join('. ') : message)
-          : 'No se pudo confirmar el cambio. Comprueba tu conexión e intenta confirmar nuevamente.';
+        if (error?.status === 0) {
+          this.actionError = 'No hubo respuesta del servidor. Comprueba la conexión y actualiza la ruta antes de reintentar.';
+        } else if (error?.status === 401) {
+          this.actionError = 'No se pudo validar tu sesión. Vuelve a iniciar sesión.';
+        } else if (error?.status === 403) {
+          this.actionError = 'Tu cuenta no tiene permiso para cambiar este pedido.';
+        } else if (error?.status >= 400 && error.status < 500 && message) {
+          this.actionError = Array.isArray(message) ? message.join('. ') : message;
+        } else {
+          this.actionError = 'El servidor no confirmó el cambio. Actualiza la ruta y revisa el estado del pedido antes de reintentar.';
+        }
       }
     });
   }

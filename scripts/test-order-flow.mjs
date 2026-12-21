@@ -88,5 +88,21 @@ test('delivery modal stays open on failure and sends only one request', () => {
   c.openDeliverModal(original); c.confirmDelivery(); c.confirmDelivery();
   assert.equal(calls.length, 1); assert.equal(c.showDeliverModal, true);
   response.error({ status: 500 }); assert.equal(c.showDeliverModal, true);
-  assert.ok(c.actionError); assert.equal(c.pendingOrders.size, 0); injector.destroy();
+  assert.match(c.actionError, /servidor/);
+  assert.doesNotMatch(c.actionError, /conexión|sesión/);
+  assert.equal(c.pendingOrders.size, 0); injector.destroy();
 });
+
+for (const [status, expected] of [[0, /conexión/], [401, /sesión/], [403, /permiso/], [409, /Conflicto de inventario/]]) {
+  test(`delivery explains HTTP status ${status} and preserves QR selection`, () => {
+    const { component: c, response, injector, original } = setup(VendorRutaComponent);
+    c.openDeliverModal(original);
+    c.selectPaymentMethod('qr');
+    c.confirmDelivery();
+    response.error({ status, error: { message: 'Conflicto de inventario' } });
+    assert.match(c.actionError, expected);
+    assert.equal(c.selectedPaymentMethod, 'qr');
+    assert.equal(c.showDeliverModal, true);
+    injector.destroy();
+  });
+}
