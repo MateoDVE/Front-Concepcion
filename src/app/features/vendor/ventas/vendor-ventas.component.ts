@@ -1,6 +1,6 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DialogFocusDirective } from '../../../core/directives/dialog-focus.directive';
-import { Observable, finalize } from 'rxjs';
+import { Observable, Subscription, finalize } from 'rxjs';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { StateService } from '../../../core/services/state.service';
@@ -59,6 +59,9 @@ export class VendorVentasComponent implements OnInit {
   description = '';
   scheduledDate = this.stateService.getLocalDateString();
   selectedClientId = '';
+  priceState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+  private priceRequest?: Subscription;
+  private cartClientId = '';
   selectedProductId = '';
   productQuantity = 1;
   productPrice = 0;
@@ -181,7 +184,7 @@ export class VendorVentasComponent implements OnInit {
 
   // ---- Direct Sale (Venta Directa) Flow ----
   onClientOrProductChange() {
-    if (this.selectedClientId && this.selectedProductId) {
+    if (this.priceState === 'ready' && this.selectedClientId && this.selectedProductId) {
       this.productPrice = this.stateService.getLastPriceApplied(this.selectedClientId, this.selectedProductId);
     } else {
       this.productPrice = 0;
@@ -189,6 +192,7 @@ export class VendorVentasComponent implements OnInit {
   }
 
   addProductToSale() {
+    if (this.priceState !== 'ready') return;
     if (!this.selectedProductId) {
       this.openFeedbackModal('Producto requerido', 'Por favor seleccione un producto.', 'warning');
       return;
@@ -240,6 +244,7 @@ export class VendorVentasComponent implements OnInit {
       this.openFeedbackModal('Cliente requerido', 'Por favor seleccione un cliente.', 'warning');
       return;
     }
+    if (this.priceState !== 'ready') return;
     if (this.saleItems.length === 0) {
       this.openFeedbackModal('Venta incompleta', 'Debe agregar al menos un producto a la venta.', 'warning');
       return;
@@ -277,6 +282,8 @@ export class VendorVentasComponent implements OnInit {
       this.description = '';
       this.scheduledDate = this.stateService.getLocalDateString();
       this.selectedClientId = '';
+      this.priceState = 'idle';
+      this.cartClientId = '';
       this.clientSearchQuery = '';
       this.selectedProductId = '';
       this.productQuantity = 1;
@@ -301,10 +308,40 @@ export class VendorVentasComponent implements OnInit {
     }
   }
 
+  searchClients(query: string) {
+    this.priceRequest?.unsubscribe();
+    this.selectedClientId = '';
+    this.priceState = 'idle';
+    this.clientSearchQuery = query;
+    this.filterClients();
+  }
+
   selectClient(client: Client) {
     this.selectedClientId = client.id;
     this.clientSearchQuery = client.name;
     this.showClientDropdown = false;
-    this.onClientOrProductChange();
+    this.loadPrices();
+  }
+
+  loadPrices() {
+    this.priceRequest?.unsubscribe();
+    const clientId = this.selectedClientId;
+    this.priceState = 'loading';
+    this.productPrice = 0;
+    this.priceRequest = this.stateService.loadSpecialPricesForClient(clientId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (this.cartClientId !== clientId) {
+            for (const item of this.saleItems) {
+              item.price = this.stateService.getLastPriceApplied(clientId, item.product.id);
+            }
+          }
+          this.cartClientId = clientId;
+          this.priceState = 'ready';
+          this.onClientOrProductChange();
+        },
+        error: () => { this.priceState = 'error'; }
+      });
   }
 }
