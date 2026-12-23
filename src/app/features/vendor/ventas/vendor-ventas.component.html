@@ -15,8 +15,8 @@
           <div class="autocomplete-container flex-1 relative">
             <input 
               type="text" 
-              [(ngModel)]="clientSearchQuery" 
-              (input)="filterClients()" 
+              [ngModel]="clientSearchQuery"
+              (ngModelChange)="searchClients($event)"
               (focus)="showClientDropdown = true" 
               placeholder="Buscar cliente por nombre, dirección o teléfono..." 
               class="form-input w-full py-3"
@@ -49,13 +49,18 @@
         </div>
       </div>
 
+      <p *ngIf="priceState === 'loading'" role="status">Consultando precios del cliente…</p>
+      <p *ngIf="priceState === 'error'" role="alert">
+        No se pudieron consultar los precios del cliente.
+        <button class="btn btn--outline" (click)="loadPrices()">Reintentar</button>
+      </p>
       <!-- Product Selection Block -->
       <div class="product-selection-block p-4 border rounded-xl bg-surface-container-lowest space-y-3">
         <span class="font-bold text-body-sm text-primary uppercase block mb-1">Agregar Producto</span>
         
         <div class="form-group">
           <label class="text-caption text-muted uppercase">Producto</label>
-          <select [(ngModel)]="selectedProductId" (change)="onClientOrProductChange()" class="form-select w-full py-3" [disabled]="!selectedClientId">
+          <select [(ngModel)]="selectedProductId" (change)="onClientOrProductChange()" class="form-select w-full py-3" [disabled]="priceState !== 'ready'">
             <option value="">-- Elegir Producto --</option>
             <option *ngFor="let product of products" [value]="product.id">
               {{ product.name }} (Stock: {{ product.stock }})
@@ -66,16 +71,16 @@
         <div class="grid grid-cols-2 gap-3">
           <div class="form-group">
             <label class="text-caption text-muted uppercase">Cantidad</label>
-            <input type="number" [(ngModel)]="productQuantity" inputmode="numeric" pattern="[0-9]*" min="1" class="form-input w-full py-3" [disabled]="!selectedProductId" />
+            <input type="number" [(ngModel)]="productQuantity" inputmode="numeric" pattern="[0-9]*" min="1" class="form-input w-full py-3" [disabled]="priceState !== 'ready' || !selectedProductId" />
           </div>
           
           <div class="form-group">
             <label class="text-caption text-muted uppercase">Precio Unitario (Bs.)</label>
-            <input type="text" appDecimalInput [(ngModel)]="productPrice" min="0" placeholder="0.00" class="form-input w-full py-3" [disabled]="!selectedProductId" />
+            <input type="text" appDecimalInput [(ngModel)]="productPrice" min="0" placeholder="0.00" class="form-input w-full py-3" [disabled]="priceState !== 'ready' || !selectedProductId" />
           </div>
         </div>
 
-        <button class="btn btn--outline btn--full py-3 flex items-center justify-center gap-1" (click)="addProductToSale()" [disabled]="!selectedProductId">
+        <button class="btn btn--outline btn--full py-3 flex items-center justify-center gap-1" (click)="addProductToSale()" [disabled]="priceState !== 'ready' || !selectedProductId">
           <span class="material-symbols-outlined">add_shopping_cart</span> Agregar a la cesta
         </button>
       </div>
@@ -153,11 +158,11 @@
         </div>
 
         <div class="flex gap-4 w-full">
-          <button class="btn btn--outline flex-1 py-4 flex items-center justify-center gap-2 shadow-sm font-bold text-body-md" (click)="submitDirectSale('pending')">
+          <button class="btn btn--outline flex-1 py-4 flex items-center justify-center gap-2 shadow-sm font-bold text-body-md" [disabled]="saving || priceState !== 'ready'" (click)="submitDirectSale('pending')">
             <span class="material-symbols-outlined">assignment_late</span> Confirmar Pedido
           </button>
           
-          <button class="btn btn--success flex-[1.5] py-4 flex items-center justify-center gap-2 shadow-sm font-bold text-body-md" (click)="submitDirectSale('delivered')">
+          <button class="btn btn--success flex-[1.5] py-4 flex items-center justify-center gap-2 shadow-sm font-bold text-body-md" [disabled]="saving || priceState !== 'ready'" (click)="submitDirectSale('delivered')">
             <span class="material-symbols-outlined">payments</span> Realizar Venta
           </button>
         </div>
